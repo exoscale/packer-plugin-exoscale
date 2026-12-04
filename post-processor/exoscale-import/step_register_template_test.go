@@ -32,8 +32,9 @@ func TestRegisterTemplate(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, option, operation, wantError string
+		optionalFields                     bool
 	}{
-		{name: "enabled", option: "true", operation: `{"state":"pending","id":"` + id + `"}`},
+		{name: "enabled", option: "true", operation: `{"state":"pending","id":"` + id + `"}`, optionalFields: true},
 		{name: "disabled", option: "false", operation: success},
 		{name: "unset", operation: success},
 		{name: "failed", operation: `{"state":"failure","message":"registration failed","reference":{"id":"` + id + `"}}`, wantError: "registration failed"},
@@ -56,7 +57,7 @@ func TestRegisterTemplate(t *testing.T) {
 				config[setting] = cty.BoolVal(tc.option == "true")
 				wantBody["application-consistent-snapshot-enabled"] = tc.option == "true"
 			}
-			if tc.name == "enabled" {
+			if tc.optionalFields {
 				config["template_boot_mode"] = cty.StringVal("uefi")
 				config["template_description"] = cty.StringVal("description")
 				config["template_username"] = cty.StringVal("user")

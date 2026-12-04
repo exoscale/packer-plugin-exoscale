@@ -11,6 +11,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.21.1
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.97.3
 	github.com/exoscale/egoscale v0.100.1
+	github.com/exoscale/egoscale/v3 v3.1.66
 	github.com/gofrs/uuid v4.4.0+incompatible
 	github.com/hashicorp/hcl/v2 v2.19.1 // Not 2.16.2; https://github.com/hashicorp/packer-plugin-sdk/issues/135
 	github.com/hashicorp/packer-plugin-sdk v0.5.4
@@ -18,8 +19,6 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/zclconf/go-cty v1.13.3 // Not 1.13.1; https://github.com/hashicorp/packer-plugin-sdk/issues/135
 )
-
-require github.com/exoscale/egoscale/v3 v3.1.66
 
 require (
 	cel.dev/expr v0.25.2 // indirect
