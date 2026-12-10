@@ -85,6 +85,11 @@ other OS, we recommend using the [QEMU][packerqemu] plugin combined with the
 - `template_disable_sshkey` (boolean) - Whether the template should disable
   SSH key installation during Compute instance creation. Defaults to `false`.
 
+- `template_application_consistent_snapshot_enabled` (boolean) - Whether the
+  registered template supports application-consistent snapshots. Set to `true`
+  only if the image has the QEMU Guest Agent installed and configured to run.
+  If omitted, the API default applies.
+
 - `user_data` (string) - User data to apply when launching the instance. Note
   that you need to be careful about escaping characters due to the templates
   being JSON. See [documentation][cloudinit] to learn more about user data.

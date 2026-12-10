@@ -15,11 +15,15 @@ import (
 
 	egoscale "github.com/exoscale/egoscale/v2"
 	exoapi "github.com/exoscale/egoscale/v2/api"
+	egoscalev3 "github.com/exoscale/egoscale/v3"
+
+	"github.com/exoscale/packer-plugin-exoscale/internal/registration"
 )
 
+var userAgent = "Exoscale-Packer-Builder/" + version.SDKVersion.FormattedVersion()
+
 func init() {
-	egoscale.UserAgent = fmt.Sprintf("Exoscale-Packer-Builder/%s %s",
-		version.SDKVersion.FormattedVersion(), egoscale.UserAgent)
+	egoscale.UserAgent = userAgent + " " + egoscale.UserAgent
 }
 
 type exoscaleClient interface {
@@ -44,15 +48,15 @@ type exoscaleClient interface {
 	GetTemplateByName(context.Context, string, string, string) (*egoscale.Template, error)
 	ListTemplates(context.Context, string, ...egoscale.ListTemplatesOpt) ([]*egoscale.Template, error)
 	RegisterSSHKey(context.Context, string, string, string) (*egoscale.SSHKey, error)
-	RegisterTemplate(context.Context, string, *egoscale.Template) (*egoscale.Template, error)
 	StopInstance(context.Context, string, *egoscale.Instance) error
 }
 
 type Builder struct {
-	buildID string
-	config  *Config
-	runner  multistep.Runner
-	exo     exoscaleClient
+	buildID      string
+	config       *Config
+	runner       multistep.Runner
+	exo          exoscaleClient
+	registration *egoscalev3.Client
 }
 
 func (b *Builder) Prepare(raws ...interface{}) ([]string, []string, error) {
@@ -81,6 +85,17 @@ func (b *Builder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (pack
 	}
 
 	b.exo = exo
+
+	b.registration, err = registration.NewClient(
+		b.config.APIKey,
+		b.config.APISecret,
+		b.config.APIEnvironment,
+		b.config.TemplateZones[0],
+		userAgent,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("unable to initialize template registration client: %w", err)
+	}
 
 	state := new(multistep.BasicStateBag)
 	state.Put("hook", hook)

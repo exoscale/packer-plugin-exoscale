@@ -140,15 +140,6 @@ func (m *exoscaleClientMock) RegisterSSHKey(
 	return args.Get(0).(*egoscale.SSHKey), args.Error(1)
 }
 
-func (m *exoscaleClientMock) RegisterTemplate(
-	ctx context.Context,
-	zone string,
-	template *egoscale.Template,
-) (*egoscale.Template, error) {
-	args := m.Called(ctx, zone, template)
-	return args.Get(0).(*egoscale.Template), args.Error(1)
-}
-
 func (m *exoscaleClientMock) StopInstance(ctx context.Context, zone string, instance *egoscale.Instance) error {
 	args := m.Called(ctx, zone, instance)
 	return args.Error(0)

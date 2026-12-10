@@ -3,11 +3,15 @@ package exoscale
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
 	"github.com/hashicorp/packer-plugin-sdk/packer"
 
 	egoscale "github.com/exoscale/egoscale/v2"
+	egoscalev3 "github.com/exoscale/egoscale/v3"
+
+	"github.com/exoscale/packer-plugin-exoscale/internal/registration"
 )
 
 type stepRegisterTemplate struct {
@@ -21,30 +25,26 @@ func (s *stepRegisterTemplate) Run(ctx context.Context, state multistep.StateBag
 		ui               = state.Get("ui").(packer.Ui)
 		templates        = state.Get("templates").([]*egoscale.Template)
 
-		registerZone    = s.builder.config.TemplateZones[0]
-		passwordEnabled = !s.builder.config.TemplateDisablePassword
-		sshkeyEnabled   = !s.builder.config.TemplateDisableSSHKey
+		config       = s.builder.config
+		registerZone = config.TemplateZones[0]
 	)
 
 	ui.Say(fmt.Sprintf("Registering compute instance template (in %s)", registerZone))
 
-	template, err := s.builder.exo.RegisterTemplate(
-		ctx,
-		registerZone,
-		&egoscale.Template{
-			BootMode:        &s.builder.config.TemplateBootMode,
-			Build:           nonEmptyStringPtr(s.builder.config.TemplateBuild),
-			Checksum:        nonEmptyStringPtr(snapshotChecksum),
-			DefaultUser:     nonEmptyStringPtr(s.builder.config.TemplateUsername),
-			Description:     nonEmptyStringPtr(s.builder.config.TemplateDescription),
-			Maintainer:      nonEmptyStringPtr(s.builder.config.TemplateMaintainer),
-			Name:            &s.builder.config.TemplateName,
-			PasswordEnabled: &passwordEnabled,
-			SSHKeyEnabled:   &sshkeyEnabled,
-			URL:             nonEmptyStringPtr(snapshotURL),
-			Version:         nonEmptyStringPtr(s.builder.config.TemplateVersion),
-		},
-	)
+	template, err := s.register(ctx, registerZone, egoscalev3.RegisterTemplateRequest{
+		ApplicationConsistentSnapshotEnabled: config.TemplateApplicationConsistentSnapshotEnabled,
+		BootMode:                             egoscalev3.RegisterTemplateRequestBootMode(config.TemplateBootMode),
+		Build:                                config.TemplateBuild,
+		Checksum:                             snapshotChecksum,
+		DefaultUser:                          config.TemplateUsername,
+		Description:                          config.TemplateDescription,
+		Maintainer:                           config.TemplateMaintainer,
+		Name:                                 config.TemplateName,
+		PasswordEnabled:                      egoscalev3.Bool(!config.TemplateDisablePassword),
+		SSHKeyEnabled:                        egoscalev3.Bool(!config.TemplateDisableSSHKey),
+		URL:                                  snapshotURL,
+		Version:                              config.TemplateVersion,
+	})
 	if err != nil {
 		ui.Error(fmt.Sprintf("Unable to register compute instance template: %v", err))
 		return multistep.ActionHalt
@@ -57,3 +57,13 @@ func (s *stepRegisterTemplate) Run(ctx context.Context, state multistep.StateBag
 }
 
 func (s *stepRegisterTemplate) Cleanup(_ multistep.StateBag) {}
+
+func (s *stepRegisterTemplate) register(ctx context.Context, zone string, req egoscalev3.RegisterTemplateRequest) (*egoscale.Template, error) {
+	timeout := time.Duration(s.builder.config.APITimeout) * time.Second
+	id, err := registration.Register(ctx, s.builder.registration, req, timeout)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.builder.exo.GetTemplate(ctx, zone, id)
+}

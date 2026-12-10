@@ -13,6 +13,10 @@ import (
 	"github.com/hashicorp/packer-plugin-sdk/acctest"
 	"github.com/hashicorp/packer-plugin-sdk/packer"
 	"github.com/stretchr/testify/require"
+
+	egoscalev3 "github.com/exoscale/egoscale/v3"
+
+	"github.com/exoscale/packer-plugin-exoscale/internal/registration"
 )
 
 var (
@@ -63,12 +67,14 @@ func TestAccBuilder(t *testing.T) {
 		"template_maintainer":  testAccTemplateMaintainer,
 		"template_version":     testAccTemplateVersion,
 		"template_build":       testAccTemplateBuild,
+		"template_application_consistent_snapshot_enabled": true,
 	}}...)
 	require.NoError(t, err)
 
 	artifact, err := builder.Run(context.Background(), packer.TestUi(t), &packer.MockHook{})
 	require.NoError(t, err)
 	require.NotNil(t, artifact)
+	t.Cleanup(func() { require.NoError(t, artifact.Destroy()) })
 
 	a := artifact.(*Artifact)
 	require.Equal(t, len(a.templates), len(testAccTemplateZones))
@@ -81,6 +87,12 @@ func TestAccBuilder(t *testing.T) {
 		require.Equal(t, testAccTemplateMaintainer, *template.Maintainer)
 		require.Equal(t, testAccTemplateVersion, *template.Version)
 		require.Equal(t, testAccTemplateBuild, *template.Build)
+		require.NotNil(t, template.Zone)
+		client := builder.registration.WithEndpoint(registration.Endpoint(builder.config.APIEnvironment, *template.Zone))
+		registered, err := client.GetTemplate(t.Context(), egoscalev3.UUID(*template.ID))
+		require.NoError(t, err)
+		require.NotNil(t, registered.ApplicationConsistentSnapshotEnabled)
+		require.True(t, *registered.ApplicationConsistentSnapshotEnabled, "ACS disabled in %s", *template.Zone)
 	}
 
 	require.FileExists(t, testAccSnapshotDownloadFile)
@@ -91,8 +103,6 @@ func TestAccBuilder(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, fmt.Sprintf("%s *%s.qcow2", md5sumActual, testAccTemplateName), string(md5sumContent))
 	// Leave this material be in the download path
-
-	require.NoError(t, artifact.Destroy())
 }
 
 func md5sum(filePath string) (string, error) {
