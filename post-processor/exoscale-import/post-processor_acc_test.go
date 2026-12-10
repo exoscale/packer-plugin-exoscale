@@ -10,8 +10,9 @@ import (
 	"github.com/hashicorp/packer-plugin-sdk/packer"
 	"github.com/stretchr/testify/require"
 
-	exoapi "github.com/exoscale/egoscale/v2/api"
 	egoscalev3 "github.com/exoscale/egoscale/v3"
+
+	"github.com/exoscale/packer-plugin-exoscale/internal/registration"
 )
 
 var (
@@ -87,8 +88,7 @@ func TestAccPostProcessor(t *testing.T) {
 		require.Equal(t, testAccTemplateVersion, *template.Version)
 		require.Equal(t, testAccTemplateBuild, *template.Build)
 		require.NotNil(t, template.Zone)
-		endpoint := exoapi.NewReqEndpoint(postProcessor.config.APIEnvironment, *template.Zone)
-		client := postProcessor.registration.WithEndpoint(egoscalev3.Endpoint("https://" + endpoint.Host() + "/" + exoapi.Prefix))
+		client := postProcessor.registration.WithEndpoint(registration.Endpoint(postProcessor.config.APIEnvironment, *template.Zone))
 		registered, err := client.GetTemplate(t.Context(), egoscalev3.UUID(*template.ID))
 		require.NoError(t, err)
 		require.NotNil(t, registered.ApplicationConsistentSnapshotEnabled)
