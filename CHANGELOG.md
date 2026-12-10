@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 ### New
 
@@ -10,6 +10,7 @@
 ### Bug fixes
 
 - Update dependencies to address security advisories.
+- Fix a panic during cleanup when `instance_ssh_key` is user-supplied.
 
 ## 0.5.2
 
