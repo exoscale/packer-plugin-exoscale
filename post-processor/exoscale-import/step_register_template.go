@@ -10,6 +10,8 @@ import (
 
 	egoscale "github.com/exoscale/egoscale/v2"
 	egoscalev3 "github.com/exoscale/egoscale/v3"
+
+	"github.com/exoscale/packer-plugin-exoscale/internal/registration"
 )
 
 type stepRegisterTemplate struct {
@@ -57,27 +59,11 @@ func (s *stepRegisterTemplate) Run(ctx context.Context, state multistep.StateBag
 func (s *stepRegisterTemplate) Cleanup(_ multistep.StateBag) {}
 
 func (s *stepRegisterTemplate) register(ctx context.Context, zone string, req egoscalev3.RegisterTemplateRequest) (*egoscale.Template, error) {
-	client := s.postProcessor.registration
-	if err := client.Validate(req); err != nil {
-		return nil, err
-	}
-	op, err := client.RegisterTemplate(ctx, req)
+	timeout := time.Duration(s.postProcessor.config.APITimeout) * time.Second
+	id, err := registration.Register(ctx, s.postProcessor.registration, req, timeout)
 	if err != nil {
 		return nil, err
 	}
 
-	waitCtx, cancel := context.WithTimeout(ctx, time.Duration(s.postProcessor.config.APITimeout)*time.Second)
-	defer cancel()
-	op, err = client.Wait(waitCtx, op)
-	if err != nil {
-		return nil, err
-	}
-	if op.State != egoscalev3.OperationStateSuccess {
-		return nil, fmt.Errorf("operation %q ended in state %q (%s): %s", op.ID, op.State, op.Reason, op.Message)
-	}
-	if op.Reference == nil || op.Reference.ID == "" {
-		return nil, fmt.Errorf("operation %q returned no template ID", op.ID)
-	}
-
-	return s.postProcessor.exo.GetTemplate(ctx, zone, op.Reference.ID.String())
+	return s.postProcessor.exo.GetTemplate(ctx, zone, id)
 }

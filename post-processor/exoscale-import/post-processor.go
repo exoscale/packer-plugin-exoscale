@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -20,7 +19,8 @@ import (
 	egoscale "github.com/exoscale/egoscale/v2"
 	exoapi "github.com/exoscale/egoscale/v2/api"
 	egoscalev3 "github.com/exoscale/egoscale/v3"
-	exocredentials "github.com/exoscale/egoscale/v3/credentials"
+
+	"github.com/exoscale/packer-plugin-exoscale/internal/registration"
 )
 
 const (
@@ -112,12 +112,12 @@ func (p *PostProcessor) PostProcess(
 	}
 	p.exo = exo
 
-	registerEndpoint := exoapi.NewReqEndpoint(p.config.APIEnvironment, p.config.TemplateZones[0])
-	endpoint := url.URL{Scheme: "https", Host: registerEndpoint.Host(), Path: "/" + exoapi.Prefix}
-	p.registration, err = egoscalev3.NewClient(
-		exocredentials.NewStaticCredentials(p.config.APIKey, p.config.APISecret),
-		egoscalev3.ClientOptWithEndpoint(egoscalev3.Endpoint(endpoint.String())),
-		egoscalev3.ClientOptWithUserAgent(userAgent),
+	p.registration, err = registration.NewClient(
+		p.config.APIKey,
+		p.config.APISecret,
+		p.config.APIEnvironment,
+		p.config.TemplateZones[0],
+		userAgent,
 	)
 	if err != nil {
 		return nil, false, false, fmt.Errorf("unable to initialize template registration client: %w", err)
