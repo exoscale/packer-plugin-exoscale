@@ -1,3 +1,5 @@
+version: 2
+
 env:
   - CGO_ENABLED=0
 
@@ -20,7 +22,7 @@ builds:
       - arm64
 
 archives:
-  - format: zip
+  - formats: [ 'zip' ]
     name_template: '{{ .ProjectName }}_v{{ .Version }}_{{ .Env.API_VERSION }}_{{ .Os }}_{{ .Arch }}'
 
 checksum:
@@ -38,4 +40,4 @@ release:
      name: packer-plugin-exoscale
 
 changelog:
-  skip: true
+  disable: true
