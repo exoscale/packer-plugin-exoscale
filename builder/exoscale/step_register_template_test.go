@@ -1,135 +1,132 @@
 package exoscale
 
 import (
-	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
 
+	"github.com/hashicorp/hcl/v2/hcldec"
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
 	"github.com/hashicorp/packer-plugin-sdk/packer"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+	"github.com/zclconf/go-cty/cty"
 
 	egoscale "github.com/exoscale/egoscale/v2"
+	egoscalev3 "github.com/exoscale/egoscale/v3"
+	exocredentials "github.com/exoscale/egoscale/v3/credentials"
 )
 
-func (ts *testSuite) TestStepRegisterTemplate_Run() {
-	var (
-		testConfig = Config{
-			TemplateZones:       testTemplateZones,
-			TemplateName:        ts.randomString(10),
-			TemplateDescription: ts.randomString(10),
-			TemplateUsername:    ts.randomString(10),
-			TemplateBootMode:    ts.randomString(10),
-			TemplateMaintainer:  ts.randomString(10),
-			TemplateVersion:     ts.randomString(10),
-			TemplateBuild:       ts.randomString(10),
-		}
-		testTemplatePasswordEnabled = !testConfig.TemplateDisablePassword
-		testTemplateSSHKeyEnabled   = !testConfig.TemplateDisableSSHKey
-		testSnapshotChecksum        = ts.randomString(32)
-		testSnapshotPresignedURL    = ts.randomString(100)
-		templateRegistered          bool
+func TestRegisterTemplate(t *testing.T) {
+	const (
+		zone        = "ch-gva-2"
+		id          = "4dc00415-877c-4567-ae3b-dc767d1cd330"
+		checksum    = "098f6bcd4621d373cade4e832627b4f6"
+		snapshotURL = "https://example.com/test.qcow2"
+		success     = `{"state":"success","reference":{"id":"` + id + `"}}`
+		setting     = "template_application_consistent_snapshot_enabled"
 	)
 
-	testTemplate := &egoscale.Template{
-		BootMode:        &testConfig.TemplateBootMode,
-		Build:           &testConfig.TemplateBuild,
-		Checksum:        &testSnapshotChecksum,
-		DefaultUser:     &testConfig.TemplateUsername,
-		Description:     &testConfig.TemplateDescription,
-		Maintainer:      &testConfig.TemplateMaintainer,
-		Name:            &testConfig.TemplateName,
-		PasswordEnabled: &testTemplatePasswordEnabled,
-		SSHKeyEnabled:   &testTemplateSSHKeyEnabled,
-		URL:             &testSnapshotPresignedURL,
-		Version:         &testConfig.TemplateVersion,
+	for _, tc := range []struct {
+		name, option, operation, wantError string
+		optionalFields                     bool
+	}{
+		{name: "enabled", option: "true", operation: `{"state":"pending","id":"` + id + `"}`, optionalFields: true},
+		{name: "disabled", option: "false", operation: success},
+		{name: "unset", operation: success},
+		{name: "failed", operation: `{"state":"failure","message":"registration failed","reference":{"id":"` + id + `"}}`, wantError: "registration failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := map[string]cty.Value{
+				"api_key": cty.StringVal("fake-key"), "api_secret": cty.StringVal("fake-secret"),
+				"api_timeout": cty.NumberIntVal(10), "instance_template": cty.StringVal("test"),
+				"ssh_username":            cty.StringVal("test"),
+				"template_name":           cty.StringVal("test"),
+				"template_zones":          cty.ListVal([]cty.Value{cty.StringVal(zone), cty.StringVal("ch-dk-2")}),
+				"template_disable_sshkey": cty.True,
+				setting:                   cty.NullVal(cty.Bool),
+			}
+			wantBody := map[string]any{
+				"boot-mode": "legacy", "checksum": checksum, "name": "test",
+				"password-enabled": true, "ssh-key-enabled": false, "url": snapshotURL,
+			}
+			if tc.option != "" {
+				config[setting] = cty.BoolVal(tc.option == "true")
+				wantBody["application-consistent-snapshot-enabled"] = tc.option == "true"
+			}
+			if tc.optionalFields {
+				config["template_boot_mode"] = cty.StringVal("uefi")
+				config["template_description"] = cty.StringVal("description")
+				config["template_username"] = cty.StringVal("user")
+				config["template_maintainer"] = cty.StringVal("maintainer")
+				config["template_version"] = cty.StringVal("version")
+				config["template_build"] = cty.StringVal("build")
+				wantBody["boot-mode"] = "uefi"
+				wantBody["description"] = "description"
+				wantBody["default-user"] = "user"
+				wantBody["maintainer"] = "maintainer"
+				wantBody["version"] = "version"
+				wantBody["build"] = "build"
+			}
+
+			b := new(Builder)
+			require.Equal(t, &hcldec.AttrSpec{Name: setting, Type: cty.Bool}, b.ConfigSpec()[setting])
+			_, _, err := b.Prepare(cty.ObjectVal(config))
+			require.NoError(t, err)
+
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.Method + " " + r.URL.Path {
+				case "POST /v2/template":
+					var body map[string]any
+					assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+					assert.Equal(t, wantBody, body)
+					io.WriteString(w, tc.operation)
+				case "GET /v2/operation/" + id:
+					io.WriteString(w, success)
+				default:
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer api.Close()
+
+			client, err := egoscalev3.NewClient(
+				exocredentials.NewStaticCredentials(b.config.APIKey, b.config.APISecret),
+				egoscalev3.ClientOptWithEndpoint(egoscalev3.Endpoint(api.URL+"/v2")),
+			)
+			require.NoError(t, err)
+			b.registration = client
+
+			exo := new(exoscaleClientMock)
+			b.exo = exo
+			templateID := id
+			template := &egoscale.Template{ID: &templateID}
+			if tc.wantError == "" {
+				exo.On("GetTemplate", mock.Anything, zone, id).Return(template, nil).Once()
+			}
+
+			ui := new(packer.MockUi)
+			state := new(multistep.BasicStateBag)
+			state.Put("ui", ui)
+			state.Put("templates", []*egoscale.Template{})
+			state.Put("snapshot_url", snapshotURL)
+			state.Put("snapshot_checksum", checksum)
+
+			action := (&stepRegisterTemplate{builder: b}).Run(t.Context(), state)
+			exo.AssertExpectations(t)
+			if tc.wantError != "" {
+				require.Equal(t, multistep.ActionHalt, action)
+				require.Contains(t, ui.ErrorMessage, tc.wantError)
+				require.Empty(t, state.Get("templates"))
+				return
+			}
+			require.Equal(t, multistep.ActionContinue, action)
+			require.Empty(t, ui.ErrorMessage)
+			require.Equal(t, []*egoscale.Template{template}, state.Get("templates"))
+		})
 	}
-	ts.state.Put("snapshot_checksum", testSnapshotChecksum)
-	ts.state.Put("snapshot_url", testSnapshotPresignedURL)
-
-	ts.exo.(*exoscaleClientMock).
-		On(
-			"RegisterTemplate",
-			mock.Anything,        // ctx
-			testTemplateZones[0], // zone
-			mock.Anything,        // template
-		).
-		Run(func(args mock.Arguments) {
-			ts.Require().Equal(testTemplate, args.Get(2))
-			templateRegistered = true
-		}).
-		Return(testTemplate, nil)
-
-	stepAction := (&stepRegisterTemplate{
-		builder: &Builder{
-			buildID: ts.randomID(),
-			config:  &testConfig,
-			exo:     ts.exo,
-		},
-	}).
-		Run(context.Background(), ts.state)
-	ts.Require().True(templateRegistered)
-	ts.Require().Empty(ts.ui.(*packer.MockUi).ErrorMessage)
-	ts.Require().Equal(stepAction, multistep.ActionContinue)
-	ts.Require().Equal(testTemplate, ts.state.Get("templates").([]*egoscale.Template)[0])
-}
-
-func (ts *testSuite) TestStepRegisterTemplateWithEmptyFields_Run() {
-	var (
-		testConfig = Config{
-			TemplateZones:       testTemplateZones,
-			TemplateName:        ts.randomString(10),
-			TemplateDescription: "",
-			TemplateUsername:    "",
-			TemplateBootMode:    ts.randomString(10),
-			TemplateMaintainer:  "",
-			TemplateVersion:     "",
-			TemplateBuild:       "",
-		}
-		testTemplatePasswordEnabled = !testConfig.TemplateDisablePassword
-		testTemplateSSHKeyEnabled   = !testConfig.TemplateDisableSSHKey
-		testSnapshotChecksum        = ts.randomString(32)
-		testSnapshotPresignedURL    = ts.randomString(100)
-		templateRegistered          bool
-	)
-
-	testTemplate := &egoscale.Template{
-		BootMode:        &testConfig.TemplateBootMode,
-		Build:           nil,
-		Checksum:        &testSnapshotChecksum,
-		DefaultUser:     nil,
-		Description:     nil,
-		Maintainer:      nil,
-		Name:            &testConfig.TemplateName,
-		PasswordEnabled: &testTemplatePasswordEnabled,
-		SSHKeyEnabled:   &testTemplateSSHKeyEnabled,
-		URL:             &testSnapshotPresignedURL,
-		Version:         nil,
-	}
-	ts.state.Put("snapshot_checksum", testSnapshotChecksum)
-	ts.state.Put("snapshot_url", testSnapshotPresignedURL)
-
-	ts.exo.(*exoscaleClientMock).
-		On(
-			"RegisterTemplate",
-			mock.Anything,        // ctx
-			testTemplateZones[0], // zone
-			mock.Anything,        // template
-		).
-		Run(func(args mock.Arguments) {
-			ts.Require().Equal(testTemplate, args.Get(2))
-			templateRegistered = true
-		}).
-		Return(testTemplate, nil)
-
-	stepAction := (&stepRegisterTemplate{
-		builder: &Builder{
-			buildID: ts.randomID(),
-			config:  &testConfig,
-			exo:     ts.exo,
-		},
-	}).
-		Run(context.Background(), ts.state)
-	ts.Require().True(templateRegistered)
-	ts.Require().Empty(ts.ui.(*packer.MockUi).ErrorMessage)
-	ts.Require().Equal(stepAction, multistep.ActionContinue)
-	ts.Require().Equal(testTemplate, ts.state.Get("templates").([]*egoscale.Template)[0])
 }

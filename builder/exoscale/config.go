@@ -26,33 +26,34 @@ const (
 )
 
 type Config struct {
-	APIEnvironment             string   `mapstructure:"api_environment"`
-	APIKey                     string   `mapstructure:"api_key"`
-	APISecret                  string   `mapstructure:"api_secret"`
-	APITimeout                 int64    `mapstructure:"api_timeout"`
-	InstanceName               string   `mapstructure:"instance_name"`
-	InstanceZone               string   `mapstructure:"instance_zone"`
-	InstanceTemplate           string   `mapstructure:"instance_template"`
-	InstanceTemplateVisibility string   `mapstructure:"instance_template_visibility"`
-	InstanceType               string   `mapstructure:"instance_type"`
-	InstanceDiskSize           int64    `mapstructure:"instance_disk_size"`
-	InstanceSecurityGroups     []string `mapstructure:"instance_security_groups"`
-	InstancePrivateNetworks    []string `mapstructure:"instance_private_networks"`
-	InstanceSSHKey             string   `mapstructure:"instance_ssh_key"`
-	SnapshotDownload           bool     `mapstructure:"snapshot_download"`
-	SnapshotDownloadPath       string   `mapstructure:"snapshot_download_path"`
-	TemplateZones              []string `mapstructure:"template_zones"`
-	TemplateName               string   `mapstructure:"template_name"`
-	TemplateDescription        string   `mapstructure:"template_description"`
-	TemplateUsername           string   `mapstructure:"template_username"`
-	TemplateBootMode           string   `mapstructure:"template_boot_mode"`
-	TemplateDisablePassword    bool     `mapstructure:"template_disable_password"`
-	TemplateDisableSSHKey      bool     `mapstructure:"template_disable_sshkey"`
-	TemplateMaintainer         string   `mapstructure:"template_maintainer"`
-	TemplateVersion            string   `mapstructure:"template_version"`
-	TemplateBuild              string   `mapstructure:"template_build"`
-	UserData                   string   `mapstructure:"user_data"`
-	UserDataFile               string   `mapstructure:"user_data_file"`
+	APIEnvironment                               string   `mapstructure:"api_environment"`
+	APIKey                                       string   `mapstructure:"api_key"`
+	APISecret                                    string   `mapstructure:"api_secret"`
+	APITimeout                                   int64    `mapstructure:"api_timeout"`
+	InstanceName                                 string   `mapstructure:"instance_name"`
+	InstanceZone                                 string   `mapstructure:"instance_zone"`
+	InstanceTemplate                             string   `mapstructure:"instance_template"`
+	InstanceTemplateVisibility                   string   `mapstructure:"instance_template_visibility"`
+	InstanceType                                 string   `mapstructure:"instance_type"`
+	InstanceDiskSize                             int64    `mapstructure:"instance_disk_size"`
+	InstanceSecurityGroups                       []string `mapstructure:"instance_security_groups"`
+	InstancePrivateNetworks                      []string `mapstructure:"instance_private_networks"`
+	InstanceSSHKey                               string   `mapstructure:"instance_ssh_key"`
+	SnapshotDownload                             bool     `mapstructure:"snapshot_download"`
+	SnapshotDownloadPath                         string   `mapstructure:"snapshot_download_path"`
+	TemplateZones                                []string `mapstructure:"template_zones"`
+	TemplateName                                 string   `mapstructure:"template_name"`
+	TemplateDescription                          string   `mapstructure:"template_description"`
+	TemplateUsername                             string   `mapstructure:"template_username"`
+	TemplateBootMode                             string   `mapstructure:"template_boot_mode"`
+	TemplateDisablePassword                      bool     `mapstructure:"template_disable_password"`
+	TemplateDisableSSHKey                        bool     `mapstructure:"template_disable_sshkey"`
+	TemplateMaintainer                           string   `mapstructure:"template_maintainer"`
+	TemplateVersion                              string   `mapstructure:"template_version"`
+	TemplateBuild                                string   `mapstructure:"template_build"`
+	TemplateApplicationConsistentSnapshotEnabled *bool    `mapstructure:"template_application_consistent_snapshot_enabled"`
+	UserData                                     string   `mapstructure:"user_data"`
+	UserDataFile                                 string   `mapstructure:"user_data_file"`
 	// Deprecated
 	TemplateZone string `mapstructure:"template_zone"`
 

@@ -5,6 +5,7 @@
 ### New
 
 - Add `template_application_consistent_snapshot_enabled` to the `exoscale-import` post-processor.
+- Add `template_application_consistent_snapshot_enabled` to the `exoscale` builder.
 
 ### Bug fixes
 
