@@ -9,6 +9,9 @@ import (
 	"github.com/hashicorp/packer-plugin-sdk/acctest"
 	"github.com/hashicorp/packer-plugin-sdk/packer"
 	"github.com/stretchr/testify/require"
+
+	exoapi "github.com/exoscale/egoscale/v2/api"
+	egoscalev3 "github.com/exoscale/egoscale/v3"
 )
 
 var (
@@ -60,6 +63,7 @@ func TestAccPostProcessor(t *testing.T) {
 		"template_maintainer":  testAccTemplateMaintainer,
 		"template_version":     testAccTemplateVersion,
 		"template_build":       testAccTemplateBuild,
+		"template_application_consistent_snapshot_enabled": true,
 	}}...)
 	require.NoError(t, err)
 
@@ -69,6 +73,7 @@ func TestAccPostProcessor(t *testing.T) {
 		&testMockArtifact{files: []string{testAccImageFile}})
 	require.NoError(t, err)
 	require.NotNil(t, artifact)
+	t.Cleanup(func() { require.NoError(t, artifact.Destroy()) })
 
 	a := artifact.(*Artifact)
 	require.Equal(t, len(a.templates), len(testAccTemplateZones))
@@ -81,7 +86,12 @@ func TestAccPostProcessor(t *testing.T) {
 		require.Equal(t, testAccTemplateMaintainer, *template.Maintainer)
 		require.Equal(t, testAccTemplateVersion, *template.Version)
 		require.Equal(t, testAccTemplateBuild, *template.Build)
+		require.NotNil(t, template.Zone)
+		endpoint := exoapi.NewReqEndpoint(postProcessor.config.APIEnvironment, *template.Zone)
+		client := postProcessor.registration.WithEndpoint(egoscalev3.Endpoint("https://" + endpoint.Host() + "/" + exoapi.Prefix))
+		registered, err := client.GetTemplate(t.Context(), egoscalev3.UUID(*template.ID))
+		require.NoError(t, err)
+		require.NotNil(t, registered.ApplicationConsistentSnapshotEnabled)
+		require.True(t, *registered.ApplicationConsistentSnapshotEnabled, "ACS disabled in %s", *template.Zone)
 	}
-
-	require.NoError(t, artifact.Destroy())
 }
